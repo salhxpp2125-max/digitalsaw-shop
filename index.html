@@ -260,8 +260,9 @@ button.danger{background:#fef2f2;color:#b91c1c;border-color:#fecaca}
     if (mock.payment.includes('09xxxxxxxxx')) mock.payment = accounts;
     function fake(action, d) {
       if (action === 'saveProduct') {
-        const p = {...d.product, id: d.product.id || 'P' + Date.now(), price: Number(d.product.price)};
-        if (!p.name || !(p.price > 0)) throw new Error('နာမည်နဲ့ ဈေးနှုန်း ဖြည့်ပါ');
+        const rawPrice = String(d.product.price ?? '').trim();
+        const p = {...d.product, id: d.product.id || 'P' + Date.now(), price: Number(rawPrice)};
+        if (!p.name || !rawPrice || !Number.isFinite(p.price) || p.price < 0) throw new Error('နာမည်ဖြည့်ပြီး ဈေးမသိလျှင် 0၊ သိလျှင် 0 ထက်ကြီးသော ဈေးနှုန်း ထည့်ပါ');
         const i = mock.products.findIndex(x => x.id === p.id);
         i < 0 ? mock.products.push(p) : mock.products[i] = p;
       }
@@ -277,7 +278,7 @@ button.danger{background:#fef2f2;color:#b91c1c;border-color:#fecaca}
       }
       if (action === 'order') {
         let total = 0;
-        const items = d.items.map(i => {const p = mock.products.find(x => x.id === i.id); total += p.price * i.qty; return p.name + ' (' + p.desc + ') x' + i.qty;}).join(', ');
+        const items = d.items.map(i => {const p = mock.products.find(x => x.id === i.id); if (!p || !(Number(p.price) > 0)) throw new Error('ဤ Plan ၏ ဈေးနှုန်း မသတ်မှတ်ရသေးသဖြင့် အော်ဒါတင်၍ မရပါ။ Admin ထံ မေးမြန်းပါ။'); total += Number(p.price) * (Number(i.qty) || 1); return p.name + ' (' + p.desc + ') x' + (Number(i.qty) || 1);}).join(', ');
         mock.orders.unshift({id: 'O' + Date.now(), name: 'စမ်းသပ်သူ', items, total, status: 'ငွေစောင့်'});
         alert('Demo: order တင်ပြီးပါပြီ။ "အော်ဒါ" tab မှာ ကြည့်ပါ။');
       }
@@ -409,7 +410,8 @@ button.danger{background:#fef2f2;color:#b91c1c;border-color:#fecaca}
       box.className = 'inq-box';
       const icons = {tg: '<i class="fa-brands fa-telegram fa-lg" aria-hidden="true"></i>', vb: '<i class="fa-brands fa-viber fa-lg" aria-hidden="true"></i>'};
       const btn = (k, label) => `<button data-inq="${k}">${icons[k]}<span>${label}</span></button>`;
-      const noPrice = !sumOf(name).length && !m.querySelector('.plan-list .row');
+      const hasPlanRows = !!m.querySelector('.plan-list .row');
+      const noPrice = !sumOf(name).length && !hasPlanRows;
       if (noPrice) m.querySelector('.plan-list')?.remove();
       box.innerHTML = `<p>${noPrice ? T('ဈေးနှုန်း အပြောင်းအလဲ များသောကြောင့် Admin ကိုပဲ ဆက်သွယ်ပေးပါ။', 'Prices change often, so please contact our admin.') : T('ဈေးနှုန်းက နာရီပိုင်းအတွင်း ပြောင်းနိုင်လို့ အတိအကျကို Admin ထံ မေးပါ။', 'Prices can change within hours. Ask our admin for the current price.')}</p>`
         + (ADMIN_TG ? btn('tg', T('Telegram မှာ စုံစမ်းမယ်', 'Ask on Telegram')) : '')
@@ -417,12 +419,12 @@ button.danger{background:#fef2f2;color:#b91c1c;border-color:#fecaca}
       box.dataset.name = name;
       const sum = sumOf(name);
       const list = m.querySelector('.plan-list');
-      if (sum.length && list && !list.querySelector('.row')) {
+      if (sum.length && list && !hasPlanRows) {
         // plan မထည့်ထားရင် ခန့်မှန်းဈေးကို Package Plan အနေနဲ့ ပြမယ်
         list.innerHTML = sum.map(x => `<div class="row" style="margin:0"><div><b>${esc(x.plan)}</b><small>${T('ခန့်မှန်းဈေး (၁ လ)', 'Estimated monthly price')}</small></div><span class="est-price">≈ ${Number(x.price).toLocaleString()} Ks</span></div>`).join('');
         const h2 = m.querySelector('h2');
         if (h2) h2.textContent = 'Package Plan';
-      } else if (sum.length) {
+      } else if (sum.length && !hasPlanRows) {
         const d = document.createElement('div');
         d.className = 'sum';
         const h = document.createElement('b');
@@ -441,7 +443,8 @@ button.danger{background:#fef2f2;color:#b91c1c;border-color:#fecaca}
     document.addEventListener('click', e => {
       const b = e.target.closest('[data-inq]'); if (!b) return;
       const name = b.parentElement.dataset.name;
-      const text = encodeURIComponent(T(`${name} Package Plan လေး သိချင်ပါတယ်။`, `I'd like to know the ${name} package plans.`));
+      const plan = b.dataset.plan ? ` (${b.dataset.plan})` : '';
+      const text = encodeURIComponent(T(`${name}${plan} Package Plan ရဲ့ ဈေးနှုန်းကို သိချင်ပါတယ်။`, `I'd like to know the price of the ${name}${plan} package plan.`));
       const isTg = b.dataset.inq === 'tg';
       const url = isTg ? `https://t.me/${ADMIN_TG}?text=${text}` : `https://viber.me/${ADMIN_VIBER}?draft=${text}`;
       const app = window.Telegram && Telegram.WebApp;
@@ -450,7 +453,7 @@ button.danger{background:#fef2f2;color:#b91c1c;border-color:#fecaca}
     });
 
     function render() {
-      Object.keys(cart).forEach(k=>{ if(!cart[k]) delete cart[k]; else if(cart[k]>1) cart[k]=1; });
+      Object.keys(cart).forEach(k=>{ if(!cart[k] || (D && !D.products.some(p=>p.id===k && p.active===true && Number(p.price)>0))) delete cart[k]; else if(cart[k]>1) cart[k]=1; });
       if (D && !D.isAdmin && tab !== 'shop') tab = 'shop';
       $('shop').textContent = D.shop;
       $('nav').innerHTML = D.isAdmin ? [['shop', 'ဆိုင်'], ['products', 'ပစ္စည်း'], ['orders', 'အော်ဒါ'], ['chats', 'စာပြန်ရန်'], ['settings', 'ဆက်တင်']]
@@ -465,6 +468,12 @@ button.danger{background:#fef2f2;color:#b91c1c;border-color:#fecaca}
         const list = on.filter(p => !cat || p.cat === cat);
         const names = [...new Set([...list.map(p => p.name), ...shellNames.filter(n=>list.some(p=>p.name===n)||!on.some(p=>p.name===n))])];
         const fmt = n => Number(n).toLocaleString();
+        const planActions = (p, name) => {
+          const price = Number(p.price), q = cart[p.id] || 0;
+          if (Number.isFinite(price) && price > 0) return `<span class="price">${fmt(price)} Ks</span>` + (q ? `<button class="alt add-btn" data-removecart="${p.id}">✓ ${T('ခြင်းထဲရှိ · ဖယ်ရန်','In cart · Remove')}</button>` : `<button class="add-btn" data-add="${p.id}">${T('ထည့်မယ်','Add')}</button>`);
+          const contact = INQ ? `<span data-name="${esc(name)}"><button class="alt add-btn" data-inq="${ADMIN_TG ? 'tg' : 'vb'}" data-plan="${esc(p.desc||p.name)}">${T('Admin ကို ဈေးမေးရန်','Ask admin for price')}</button></span>` : '';
+          return `<span class="price">${T('ဈေးသိရန်','Ask for price')}</span>${contact}`;
+        };
         const thumbHTML = (n, g, cls) => {
           const img = (g.find(p => p.image) || allOn.find(p => p.name===n && p.image))?.image;
           const k = /gpt|chatgpt/i.test(n)?'gpt':/gemini/i.test(n)?'gem':/capcut/i.test(n)?'cap':'';
@@ -475,7 +484,7 @@ button.danger{background:#fef2f2;color:#b91c1c;border-color:#fecaca}
           const g = on.filter(p => p.name === open && String(p.desc||'').trim()).sort((a,b)=>Number(a.price)-Number(b.price));
           m.innerHTML = `<div class="detail-head"><button class="back-btn" data-back-shop="1" aria-label="back">←</button>${thumbHTML(open, g, 'thumb-lg')}<div class="meta"><b>${esc(open)}</b><small>${g.length || sumOf(open).length ? (g.length || sumOf(open).length) + ' plan' : T('ဈေးမေးရန်', 'Ask price')}</small></div></div>
           <h2 style="margin-top:4px">${T('Package Plan ရွေးပါ','Choose a package plan')}</h2>
-          <div class="plan-list">${g.map(p=>{const q=cart[p.id]||0;return `<div class="row" style="margin:0"><div><b>${esc(p.desc||p.name)}</b></div><span class="price">${fmt(p.price)} Ks</span>${q?`<button class="alt add-btn" data-removecart="${p.id}">✓ ${T('ခြင်းထဲရှိ · ဖယ်ရန်','In cart · Remove')}</button>`:`<button class="add-btn" data-add="${p.id}">${T('ထည့်မယ်','Add')}</button>`}</div>`}).join('') || `<p class="empty">${T('Plan မရှိသေးပါ။','No plans yet.')}</p>`}</div>
+          <div class="plan-list">${g.map(p=>`<div class="row" style="margin:0"><div><b>${esc(p.desc||p.name)}</b></div>${planActions(p, open)}</div>`).join('') || `<p class="empty">${T('Plan မရှိသေးပါ။','No plans yet.')}</p>`}</div>
           <p class="pay">${T('KBZPay, WavePay စတဲ့ နည်းလမ်းများနဲ့ ငွေပေးချေနိုင်ပါတယ်', 'Pay with KBZPay, WavePay and more')}</p>`;
           if (INQ) inquiryView(m, open);
         } else {
@@ -505,7 +514,7 @@ button.danger{background:#fef2f2;color:#b91c1c;border-color:#fecaca}
         <label class="flabel">Plan နာမည် *</label>
         <input id="f_desc" placeholder="ဥပမာ Plus - 1 လ" value="${esc(edit.desc)}">
         <label class="flabel">ဈေးနှုန်း (Ks) *</label>
-        <input id="f_price" inputmode="numeric" placeholder="ဥပမာ 18000" value="${esc(edit.price)}">
+        <input id="f_price" inputmode="numeric" placeholder="ဥပမာ 18000 · ဈေးမသိလျှင် 0" value="${esc(edit.price)}">
         <label class="flabel">အမျိုးအစား (Category)</label>
         <input id="f_cat" list="cat_list" value="${esc(edit.cat)}" autocomplete="off">
         <datalist id="cat_list">${allCats().map(c=>`<option value="${esc(c)}">`).join('')}</datalist>
@@ -538,7 +547,8 @@ button.danger{background:#fef2f2;color:#b91c1c;border-color:#fecaca}
         ${step1Done ? `<p class="hint" style="margin-top:2px">“${esc(edit.name)}” အတွက် Customer ဝယ်လို့ရမယ့် Package Plan တွေကို ဒီမှာ ထည့်ပါ။ နာမည်ကို ပြန်ရိုက်စရာ မလိုပါဘူး။</p>
         ${curPlans.length ? `<label class="flabel">ရှိပြီးသား Plan များ</label>${curPlans.sort((a,b)=>Number(a.price)-Number(b.price)).map(p=>`<div class="plan-row"><div class="info"><b>${esc(p.desc)}</b><small>${Number(p.price).toLocaleString()} Ks${p.active===true?'':' · ဖျောက်ထား'}</small></div><button class="alt sm" data-edit="${p.id}">ပြင်</button><button class="alt sm" data-copy="${p.id}">မိတ္တူ</button><button class="alt sm danger" data-del="${p.id}">ဖျက်</button></div>`).join('')}` : `<p class="hint">ဒီ Product အတွက် Plan မရှိသေးပါ။ အောက်မှာ ပထမဆုံး Plan ထည့်ပါ။</p>`}
         <label class="flabel">Package Plan အသစ် ထည့်ရန်</label>
-        ${edit.rows.map((r,i) => `<div class="bulk-row"><input class="plan-desc" placeholder="Plan နာမည် (ဥပမာ Plus - 1 လ)" value="${esc(r.desc)}"><input class="plan-price" inputmode="numeric" placeholder="ဈေးနှုန်း (Ks)" value="${esc(r.price)}"><button type="button" class="alt row-del" data-del-row="${i}" aria-label="ဖျက်ရန်">✕</button></div>`).join('')}
+        ${edit.rows.map((r,i) => `<div class="bulk-row"><input class="plan-desc" placeholder="Plan နာမည် (ဥပမာ Plus - 1 လ)" value="${esc(r.desc)}"><input class="plan-price" inputmode="numeric" placeholder="ဈေး (Ks) · မသိလျှင် 0" value="${esc(r.price)}"><button type="button" class="alt row-del" data-del-row="${i}" aria-label="ဖျက်ရန်">✕</button></div>`).join('')}
+        <p class="hint">ဈေးနှုန်း မအတည်ပြုရသေးလျှင် 0 ထည့်ပါ။ သုံးစွဲသူထံ ဈေးဟောင်းကို မပြဘဲ Admin ထံ ဈေးမေးရန် ခလုတ် ပြပါမည်။</p>
         <button type="button" class="alt add-row-btn" data-add-row="1">+ Plan တစ်ခု ထပ်ထည့်မယ်</button>
         <div class="actions"><button class="alt" data-new-product="1">ရှင်းမယ်</button><button data-save-plans="1">Plan အားလုံး သိမ်းမယ်</button></div>
         ${edit._done ? `<p class="hint ok">✓ သိမ်းပြီးပါပြီ။ နောက် plan ဆက်ထည့်လို့ရပါတယ်။</p>` : ''}` : `<p class="hint" style="margin:0">အရင် Step 1 မှာ Product နာမည် / Category / ပုံကို Create လုပ်ပါ။ ပြီးမှ ဒီနေရာမှာ Package Plan တွေကို လိုက်ထည့်လို့ရပါမယ်။</p>`}
@@ -676,7 +686,7 @@ button.danger{background:#fef2f2;color:#b91c1c;border-color:#fecaca}
         const name = $('f_name').value.trim(); if (!name) throw new Error('Product နာမည် ဖြည့်ပါ');
         const rows = [...document.querySelectorAll('.plan-desc')].map((el,i)=>({desc: el.value.trim(), price: document.querySelectorAll('.plan-price')[i].value.trim()})).filter(r=>r.desc||r.price);
         if (!rows.length) throw new Error('Plan တစ်ခု အနည်းဆုံး ထည့်ပါ');
-        if (rows.some(r=>!r.desc||!(Number(r.price)>0))) throw new Error('Plan နာမည်နဲ့ ဈေးနှုန်း အပြည့်ဖြည့်ပါ');
+        if (rows.some(r=>!r.desc || r.price === '' || !Number.isFinite(Number(r.price)) || Number(r.price) < 0)) throw new Error('Plan အမည်နှင့် ဈေးနှုန်းကို ဖြည့်ပါ။ ဈေးမသိပါက 0 ထည့်နိုင်ပါသည်။');
         const dup = rows.map(r=>r.desc.toLowerCase()); if (new Set(dup).size!==dup.length) throw new Error('Plan နာမည် ထပ်နေတာ ရှိပါတယ်');
         const cat = $('f_cat').value.trim(), image = $('f_image').value.trim(), active = $('f_active').checked;
         const srcName = edit.srcName;
