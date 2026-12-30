@@ -410,29 +410,29 @@ button.danger{background:#fef2f2;color:#b91c1c;border-color:#fecaca}
       box.className = 'inq-box';
       const icons = {tg: '<i class="fa-brands fa-telegram fa-lg" aria-hidden="true"></i>', vb: '<i class="fa-brands fa-viber fa-lg" aria-hidden="true"></i>'};
       const btn = (k, label) => `<button data-inq="${k}">${icons[k]}<span>${label}</span></button>`;
-      const hasPlanRows = !!m.querySelector('.plan-list .row');
-      const noPrice = !sumOf(name).length && !hasPlanRows;
+      const sum = sumOf(name);
+      const hasPricedProductRows = !!m.querySelector('.plan-list .row [data-add]');
+      const noPrice = !sum.length && !hasPricedProductRows;
       if (noPrice) m.querySelector('.plan-list')?.remove();
       box.innerHTML = `<p>${noPrice ? T('ဈေးနှုန်း အပြောင်းအလဲ များသောကြောင့် Admin ကိုပဲ ဆက်သွယ်ပေးပါ။', 'Prices change often, so please contact our admin.') : T('ဈေးနှုန်းက နာရီပိုင်းအတွင်း ပြောင်းနိုင်လို့ အတိအကျကို Admin ထံ မေးပါ။', 'Prices can change within hours. Ask our admin for the current price.')}</p>`
         + (ADMIN_TG ? btn('tg', T('Telegram မှာ စုံစမ်းမယ်', 'Ask on Telegram')) : '')
         + (ADMIN_VIBER ? btn('vb', T('Viber မှာ စုံစမ်းမယ်', 'Ask on Viber')) : '');
       box.dataset.name = name;
-      const sum = sumOf(name);
       const list = m.querySelector('.plan-list');
-      if (sum.length && list && !hasPlanRows) {
-        // plan မထည့်ထားရင် ခန့်မှန်းဈေးကို Package Plan အနေနဲ့ ပြမယ်
-        list.innerHTML = sum.map(x => `<div class="row" style="margin:0"><div><b>${esc(x.plan)}</b><small>${T('ခန့်မှန်းဈေး (၁ လ)', 'Estimated monthly price')}</small></div><span class="est-price">≈ ${Number(x.price).toLocaleString()} Ks</span></div>`).join('');
+      if (sum.length && list) {
+        // Summary ထဲက plan/ဈေးကို Products tab plan များထက် ဦးစားပေးပြမည်။
+        list.innerHTML = sum.map(x => `<div class="row" style="margin:0"><div><b>${esc(x.plan)}</b><small>${T('ရောင်းဈေး', 'Selling price')}</small></div><span class="price">${Number(x.price).toLocaleString()} Ks</span></div>`).join('');
         const h2 = m.querySelector('h2');
         if (h2) h2.textContent = 'Package Plan';
-      } else if (sum.length && !hasPlanRows) {
+      } else if (sum.length) {
         const d = document.createElement('div');
         d.className = 'sum';
         const h = document.createElement('b');
-        h.textContent = T('ခန့်မှန်းဈေး (၁ လ)', 'Estimated monthly price');
+        h.textContent = T('ရောင်းဈေး', 'Selling price');
         d.appendChild(h);
         sum.forEach(x => {
           const r = document.createElement('div'), a = document.createElement('span'), b = document.createElement('span');
-          a.textContent = x.plan; b.textContent = `≈ ${Number(x.price).toLocaleString()} Ks`;
+          a.textContent = x.plan; b.textContent = `${Number(x.price).toLocaleString()} Ks`;
           r.append(a, b); d.appendChild(r);
         });
         box.prepend(d);
@@ -482,7 +482,7 @@ button.danger{background:#fef2f2;color:#b91c1c;border-color:#fecaca}
         if (open && !allOn.some(p => p.name === open)) open = '';
         if (open) {
           const g = on.filter(p => p.name === open && String(p.desc||'').trim()).sort((a,b)=>Number(a.price)-Number(b.price));
-          m.innerHTML = `<div class="detail-head"><button class="back-btn" data-back-shop="1" aria-label="back">←</button>${thumbHTML(open, g, 'thumb-lg')}<div class="meta"><b>${esc(open)}</b><small>${g.length || sumOf(open).length ? (g.length || sumOf(open).length) + ' plan' : T('ဈေးမေးရန်', 'Ask price')}</small></div></div>
+          m.innerHTML = `<div class="detail-head"><button class="back-btn" data-back-shop="1" aria-label="back">←</button>${thumbHTML(open, g, 'thumb-lg')}<div class="meta"><b>${esc(open)}</b><small>${sumOf(open).length || g.length ? (sumOf(open).length || g.length) + ' plan' : T('ဈေးမေးရန်', 'Ask price')}</small></div></div>
           <h2 style="margin-top:4px">${T('Package Plan ရွေးပါ','Choose a package plan')}</h2>
           <div class="plan-list">${g.map(p=>`<div class="row" style="margin:0"><div><b>${esc(p.desc||p.name)}</b></div>${planActions(p, open)}</div>`).join('') || `<p class="empty">${T('Plan မရှိသေးပါ။','No plans yet.')}</p>`}</div>
           <p class="pay">${T('KBZPay, WavePay စတဲ့ နည်းလမ်းများနဲ့ ငွေပေးချေနိုင်ပါတယ်', 'Pay with KBZPay, WavePay and more')}</p>`;
@@ -494,7 +494,7 @@ button.danger{background:#fef2f2;color:#b91c1c;border-color:#fecaca}
       <div class="prod-grid">${names.map(n => {
             const g = list.filter(p => p.name === n && String(p.desc||'').trim());
             const shell = allOn.find(p=>p.name===n && !String(p.desc||'').trim());
-            return `<button class="prod-card" data-open-card="${esc(n)}">${thumbHTML(n, g, 'prod-thumb')}<span class="prod-name">${esc(n)}</span><small>${g.length || sumOf(n).length ? (g.length || sumOf(n).length) + ' plan' : T('ဈေးမေးရန်', 'Ask price')}</small><span class="view-plans">${g.length || sumOf(n).length ? T('Package Plan ကြည့်ရန်','View plans') : T('Admin ကို ဆက်သွယ်ရန်','Contact admin')} →</span></button>`}).join('') || `<p class="empty">${T('ပစ္စည်း မရှိသေးပါ။','No products yet.')}</p>`}</div>
+            return `<button class="prod-card" data-open-card="${esc(n)}">${thumbHTML(n, g, 'prod-thumb')}<span class="prod-name">${esc(n)}</span><small>${sumOf(n).length || g.length ? (sumOf(n).length || g.length) + ' plan' : T('ဈေးမေးရန်', 'Ask price')}</small><span class="view-plans">${sumOf(n).length || g.length ? T('Package Plan ကြည့်ရန်','View plans') : T('Admin ကို ဆက်သွယ်ရန်','Contact admin')} →</span></button>`}).join('') || `<p class="empty">${T('ပစ္စည်း မရှိသေးပါ။','No products yet.')}</p>`}</div>
       ${Object.keys(cart).length ? `<h2>${T('ဈေးခြင်း','Your cart')}</h2>` + on.filter(p => cart[p.id]).map(p => `<div class="row"><div>${esc(p.name)}<small>${esc(p.desc)}</small></div><span class="price">${fmt(p.price)} Ks</span><button class="alt sm danger" data-removecart="${p.id}" aria-label="remove">✕</button></div>`).join('') : ''}
       <p class="pay">${T('KBZPay, WavePay စတဲ့ နည်းလမ်းများနဲ့ ငွေပေးချေနိုင်ပါတယ်', 'Pay with KBZPay, WavePay and more')}</p>`;
         }
